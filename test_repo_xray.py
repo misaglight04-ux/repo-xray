@@ -1,11 +1,14 @@
 import io
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from rich.console import Console
 
-from repo_xray import demo_report, markdown, render, scan
+from repo_xray import demo_report, markdown, render, scan, to_json
 
 FAKE_TOKEN = "ghp_" + "a1B2" * 9
 FAKE_PASSWORD = "hunter2" + "hunter2"
@@ -57,6 +60,60 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(self.found("todo"), ["a.py:4"])
         self.assertEqual(self.found("debug"), ["a.py:2", "b.js:4"])
         self.assertEqual(self.found("commented"), ["b.js:1"])
+
+    def test_debug_rules_per_language(self):
+        cases = {
+            "a.go": ('fmt.Println("x")', "fmt.Fprintln(w, x)"),
+            "a.rs": ("dbg!(x);", 'writeln!(f, "x")'),
+            "a.java": ('System.out.println("x");', 'log.info("x");'),
+            "a.kt": ('println("x")', "fun println(x: Int) {}"),
+            "a.scala": ("println(x)", "logger.info(x)"),
+            "a.cs": ('Console.WriteLine("x");', "writer.WriteLine(x);"),
+            "a.php": ("var_dump($x);", "echo $x;"),
+            "a.rb": ("puts x", "p = 1"),
+            "a.swift": ("print(x)", "logger.log(x)"),
+            "a.dart": ("debugPrint(x);", "canvas.print(x);"),
+            "a.c": ('printf("x");', 'snprintf(b, 2, "x");'),
+            "a.cpp": ("std::cout << x;", "out << x;"),
+            "a.lua": ("print(x)", "blueprint(x)"),
+            "a.ex": ("IO.inspect(x)", "Logger.info(x)"),
+            "a.sh": ("set -x", "set -e"),
+            "a.ps1": ("Write-Host $x", "Write-Output $x"),
+        }
+        for name, (debug, normal) in cases.items():
+            self.write(name, f"{normal}\n{debug}\n")
+        self.assertEqual(self.found("debug"), sorted(f"{name}:2" for name in cases))
+
+    def test_commented_code_uses_each_language_marker(self):
+        self.write("a.lua", "-- local a = 1\n-- local b = 2\n-- run(a, b)\n")
+        self.write("a.go", "// a := 1\n// b := 2\n// run(a, b)\n")
+        self.write("a.sql", "-- Monthly totals.\n-- Grouped by shop.\n-- Used by the dashboard.\nselect 1;\n")
+        self.assertEqual(self.found("commented"), ["a.go:1", "a.lua:1"])
+
+    def test_secret_assignments_per_language(self):
+        lines = {
+            "a.go": 'password := "%s"',
+            "a.php": "'password' => '%s',",
+            "a.kt": 'val password: String = "%s"',
+            "a.rs": "const PASSWORD: &'static str = \"%s\";",
+        }
+        for name, line in lines.items():
+            self.write(name, line % FAKE_PASSWORD + "\n")
+        self.write("compare.go", f'if password == "{FAKE_PASSWORD}" {{\n')
+        self.assertEqual(self.found("secret"), sorted(f"{name}:1" for name in lines))
+
+    def test_json(self):
+        self.write("ñandú.py", f'print(1)\npassword = "{FAKE_PASSWORD}"\n')
+        data = json.loads(to_json(scan(self.root)))
+        self.assertEqual((data["score"], data["checks"]["secret"]), (64, {"found": 1, "penalty": 25}))
+        self.assertIn({"check": "debug", "path": "ñandú.py", "line": 1, "detail": "print(...)"}, data["findings"])
+        self.assertIn({"check": "missing", "path": "README.md", "line": None, "detail": "no README at the root"}, data["findings"])
+        self.assertNotIn(FAKE_PASSWORD[:4], to_json(scan(self.root)))
+
+    def test_json_flag_prints_only_json(self):
+        script = Path(__file__).with_name("repo_xray.py")
+        result = subprocess.run([sys.executable, str(script), str(self.root), "--json"], capture_output=True, check=True)
+        self.assertEqual(json.loads(result.stdout)["score"], 90)
 
     def test_secrets_are_found_and_never_printed(self):
         self.write("a.js", f'const t = "{FAKE_TOKEN}"\nconst password = "{FAKE_PASSWORD}"\n')

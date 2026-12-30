@@ -62,6 +62,7 @@ Look here first
 | `repo-xray path/to/repo` | Scan a folder (default: the current one) |
 | `repo-xray . --max-lines 600` | Change the giant file threshold (default: 400) |
 | `repo-xray . --markdown` | Also write `REPO_XRAY_REPORT.md` to the current folder, ready for a PR (`--report` works too) |
+| `repo-xray . --json` | Print the full report as JSON, for scripts and CI |
 | `repo-xray --demo` | Show a sample report with invented data |
 
 ## How the score works
@@ -74,7 +75,7 @@ Every repo starts at 100 and loses points per finding, up to a cap per check.
 | Giant code files | 4 | 20 |
 | Missing `README` or `.gitignore` | 5 | 10 |
 | `TODO` / `FIXME` comments | 0.5 | 10 |
-| `console.log(` and `print(` | 0.5 | 10 |
+| Debug prints, such as `print(` or `console.log(` | 0.5 | 10 |
 | Blocks of 3+ commented-out code lines | 1 | 5 |
 | Files with identical content | 1 | 5 |
 | Empty files | 1 | 5 |
@@ -84,6 +85,38 @@ Every repo starts at 100 and loses points per finding, up to a cap per check.
 It respects every `.gitignore` in the repo and skips binaries, lockfiles, files over 2 MB and folders such as `.git`, `node_modules`, `venv`, `dist` and `build`.
 
 The checks are pattern-based, so expect some false positives: a CLI that uses `print(` on purpose will lose a few points. The secret check does not read git history and does not replace a dedicated secret scanner.
+
+## Supported languages
+
+Debug prints are detected in Python, JavaScript, TypeScript, Vue, Svelte, Go, Rust, Java, Kotlin, Scala, C#, PHP, Ruby, Swift, Dart, C, C++, Lua, Elixir, Bash and PowerShell.
+
+Giant files, `TODO` comments and commented-out code also cover SQL, HTML, CSS and SCSS. The secret check reads every text file.
+
+## JSON output
+
+```bash
+repo-xray . --json > report.json
+```
+
+Only JSON goes to standard output, so it is safe to pipe. Secret values stay masked.
+
+```json
+{
+  "name": "acme-shop",
+  "score": 55,
+  "files": 214,
+  "lines": 31482,
+  "skipped": 0,
+  "grade": "Needs some love",
+  "seconds": 0.61,
+  "checks": { "secret": { "found": 1, "penalty": 25 } },
+  "findings": [
+    { "check": "secret", "path": "src/config/payments.js", "line": 12, "detail": "Stripe live key: sk********" }
+  ]
+}
+```
+
+`checks` holds all eight checks; the example is shortened. `line` is `null` for findings about a whole file.
 
 ## Why I built this
 

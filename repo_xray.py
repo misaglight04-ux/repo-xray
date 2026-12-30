@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import sys
@@ -38,24 +39,34 @@ SKIP_DIRS = {
 SKIP_FILES = {REPORT_NAME, "package-lock.json", "pnpm-lock.yaml", "go.sum"}
 SKIP_SUFFIXES = (".lock", ".min.js", ".min.css", ".map", ".svg")
 EMPTY_ON_PURPOSE = {"__init__.py", ".gitkeep", ".keep", "py.typed", ".nojekyll"}
-HASH_COMMENTS = {".py", ".rb", ".sh"}
-JS_FILES = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte"}
-CODE_FILES = HASH_COMMENTS | JS_FILES | {
-    ".c", ".cc", ".cpp", ".cs", ".css", ".dart", ".go", ".h", ".hpp", ".html",
-    ".java", ".kt", ".lua", ".php", ".rs", ".scala", ".scss", ".sql", ".swift",
-}
+LINE_COMMENTS = {**dict.fromkeys((".py", ".rb", ".sh", ".ex", ".exs", ".ps1"), "#"), ".lua": "--", ".sql": "--"}
 
 MAX_BYTES = 2_000_000
-
 NOTE = re.compile(r"\b(?:TODO|FIXME)\b(?!\s*=)")
 COMMENT_MARKERS = ("#", "//", "/*", "--", "<!--")
-PY_PRINT = re.compile(r"^[ \t]*print\(", re.M)
-JS_LOG = re.compile(r"\bconsole\.log\(")
+DEBUG_RULES = {
+    ".py .lua": r"^[ \t]*print\(",
+    ".js .jsx .ts .tsx .mjs .cjs .vue .svelte": r"\bconsole\.log\(",
+    ".go": r"\bfmt\.Print(?:ln|f)?\(|^[ \t]*println\(",
+    ".rs": r"\b(?:dbg|e?println?)!\(",
+    ".java": r"\bSystem\.(?:out|err)\.print(?:ln|f)?\(|\.printStackTrace\(",
+    ".kt .kts .scala": r"^[ \t]*print(?:ln)?\(|\.printStackTrace\(",
+    ".cs": r"\b(?:Console|Debug)\.Write(?:Line)?\(",
+    ".php": r"\b(?:var_dump|print_r|dd)\(",
+    ".rb": r"^[ \t]*(?:puts|pp?)(?:\(|[ \t]+(?![-+*/|&]?=))|\bbinding\.(?:pry|irb)\b|^[ \t]*byebug\b",
+    ".swift .dart": r"^[ \t]*(?:print|debugPrint|NSLog)\(",
+    ".c .cc .cpp .cxx .h .hpp": r"^[ \t]*printf\(|\bstd::cout\b",
+    ".ex .exs": r"\bIO\.(?:inspect|puts)\b\(?",
+    ".sh": r"^[ \t]*set -x\b",
+    ".ps1": r"^[ \t]*Write-Host\b",
+}
+DEBUG = {suffix: re.compile(rule, re.M) for group, rule in DEBUG_RULES.items() for suffix in group.split()}
+CODE_FILES = DEBUG.keys() | LINE_COMMENTS.keys() | {".css", ".html", ".scss"}
 
 CODE_LIKE = re.compile(
     r"[;{}]$"
     r"|^(?:import|from|def|return|if|elif|for|while|class|const|let|var|function)\b.*[:;({)]$"
-    r"|^[\w.\[\]]+\s*[+-]?=\s*\S"
+    r"|^(?:(?:local|let|const|var|val)\s+)?[\w.\[\]]+\s*[:+-]?=\s*\S"
     r"|^[\w.]+\(.*\)$"
 )
 COMMENTED_BLOCK = 3
@@ -70,8 +81,8 @@ SECRETS = [
     ("Private key", ("PRIVATE KEY",), re.compile(r"(-----BEGIN [A-Z ]*PRIVATE KEY-----)")),
 ]
 KEYWORD = r"(?i:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)"
-
-HARDCODED = re.compile(KEYWORD + r"""\w*["']?\s*[:=]\s*["']([^\s"']{8,})["']""")
+ASSIGN = r"\s*(?::=|=>|:[\w \t&'<>?.]{1,40}=|[:=])\s*"
+HARDCODED = re.compile(KEYWORD + r"""\w*["']?""" + ASSIGN + r"""["']([^\s"']{8,})["']""")
 HARDCODED_ENV = re.compile(KEYWORD + r"""\w*\s*=\s*["']?([^\s"'#]{8,})""")
 PLACEHOLDER = re.compile(r"your|example|change.?me|placeholder|xxx|dummy|\$\{|\{\{|<|environ|\.env", re.I)
 
@@ -176,12 +187,11 @@ def find_residue(text: str, suffix: str):
         if before.strip() in ("", "*") or any(marker in before for marker in COMMENT_MARKERS):
             yield "todo", line_of(text, match.start()), match.group()
 
-    debug = PY_PRINT if suffix == ".py" else JS_LOG if suffix in JS_FILES else None
-    if debug:
-        for match in debug.finditer(text):
-            yield "debug", line_of(text, match.start()), match.group().strip() + "...)"
+    for match in DEBUG[suffix].finditer(text) if suffix in DEBUG else ():
+        call = match.group().strip()
+        yield "debug", line_of(text, match.start()), call + "...)" if call.endswith("(") else call
 
-    marker = "#" if suffix in HASH_COMMENTS else "//"
+    marker = LINE_COMMENTS.get(suffix, "//")
     run = 0
     for number, line in enumerate(text.split("\n") + [""], 1):
         line = line.strip()
@@ -339,18 +349,30 @@ def markdown(report: Report, limit: int = 25) -> str:
     return "\n".join(out)
 
 
+def to_json(report: Report) -> str:
+    findings = []
+    for f in report.findings:
+        has_line = f.check in ("secret", "todo", "debug", "commented")
+        path, _, line = f.where.rpartition(":") if has_line else (f.where, "", None)
+        findings.append({"check": f.check, "path": path, "line": line and int(line), "detail": f.detail})
+    checks = {check: {"found": len(report.of(check)), "penalty": report.penalty(check)} for check in CHECKS}
+    totals = {key: getattr(report, key) for key in ("name", "score", "files", "lines", "skipped")}
+    return json.dumps({**totals, "grade": report.grade[0], "seconds": round(report.seconds, 3), "checks": checks, "findings": findings}, indent=2)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="repo-xray", description="X-ray any local repo: one command, one health score.")
     parser.add_argument("path", nargs="?", default=".", type=Path, help="folder to scan (default: current)")
     parser.add_argument("--max-lines", type=int, default=400, metavar="N", help="giant file threshold (default: 400)")
     parser.add_argument("--markdown", "--report", action="store_true", help=f"also write {REPORT_NAME} to the current folder")
+    parser.add_argument("--json", action="store_true", help="print the full report as JSON instead of the visual one")
     parser.add_argument("--demo", action="store_true", help="show a sample report with invented data")
     args = parser.parse_args()
     if not args.demo and not args.path.is_dir():
         parser.error(f"not a folder: {args.path}")
 
     sys.stdout.reconfigure(encoding="utf-8")
-    console = Console()
+    console = Console(stderr=args.json)
 
     def progress(items):
         return track(items, description="Scanning", console=console, transient=True)
@@ -362,7 +384,10 @@ def main() -> None:
     else:
         report = scan(args.path, args.max_lines, progress)
 
-    render(report, console)
+    if args.json:
+        sys.stdout.write(to_json(report) + "\n")
+    else:
+        render(report, console)
     if args.markdown:
         try:
             Path(REPORT_NAME).write_text(markdown(report), encoding="utf-8")
