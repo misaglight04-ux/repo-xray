@@ -6,3 +6,5 @@ dist/
 venv/
 .env
 REPO_XRAY_REPORT.md
+video_generator/
+video_out/
