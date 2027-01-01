@@ -26,8 +26,16 @@ Then, from any folder:
 
 ```bash
 repo-xray .
+repo-xray . --history
+repo-xray . --roast
 repo-xray --demo
 ```
+
+## New in v3 (0.3.0)
+
+- **`--history`**: charts your score across git history and names the commit that hurt it most.
+- **`--roast`**: your repo insults you, based on what it found. `--roast-es` does it in Spanish.
+- **`--fail-under 80`**: fails your CI build when the score is too low.
 
 ## Example output
 
@@ -63,6 +71,9 @@ Look here first
 | `repo-xray . --max-lines 600` | Change the giant file threshold (default: 400) |
 | `repo-xray . --markdown` | Also write `REPO_XRAY_REPORT.md` to the current folder, ready for a PR (`--report` works too) |
 | `repo-xray . --json` | Print the full report as JSON, for scripts and CI |
+| `repo-xray . --history` | Chart the score across git history |
+| `repo-xray . --roast` | Add a roast of your worst findings (`--roast-es` for Spanish) |
+| `repo-xray . --fail-under 80` | Exit with code 1 if the score is below 80 |
 | `repo-xray --demo` | Show a sample report with invented data |
 
 ## How the score works
@@ -85,6 +96,12 @@ Every repo starts at 100 and loses points per finding, up to a cap per check.
 It respects every `.gitignore` in the repo and skips binaries, lockfiles, files over 2 MB and folders such as `.git`, `node_modules`, `venv`, `dist` and `build`.
 
 The checks are pattern-based, so expect some false positives: a CLI that uses `print(` on purpose will lose a few points. The secret check does not read git history and does not replace a dedicated secret scanner.
+
+## History
+
+`--history` scans up to 20 commits spread across the current branch, then narrows the biggest drop down to a single commit. Smaller drops between sampled commits can go unseen.
+
+Your working tree is never touched: each version is read from git into a temporary folder that is deleted right after its scan. Uncommitted changes are not included.
 
 ## Supported languages
 
@@ -124,8 +141,9 @@ Opening an unfamiliar repo, or one of my own from months ago, always starts with
 
 ## Roadmap
 
-- [ ] **CI mode**: `--fail-under 80` and a GitHub Action that comments the score on every PR
-- [ ] **Time travel**: chart how the score changed across git history
+- [x] **CI mode**: `--fail-under 80`
+- [x] **Time travel**: chart how the score changed across git history
+- [ ] **GitHub Action**: comment the score on every PR
 - [ ] **Live badge**: generate a README badge with your repo's real score
 
 Want one of these sooner? Star the repo and open an issue.

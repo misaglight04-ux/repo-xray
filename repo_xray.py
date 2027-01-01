@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import os
 import re
-import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,7 +11,6 @@ from pathlib import Path
 from pathspec import GitIgnoreSpec
 from rich.console import Console
 from rich.panel import Panel
-from rich.progress import track
 from rich.table import Table
 from rich.text import Text
 
@@ -358,43 +355,3 @@ def to_json(report: Report) -> str:
     checks = {check: {"found": len(report.of(check)), "penalty": report.penalty(check)} for check in CHECKS}
     totals = {key: getattr(report, key) for key in ("name", "score", "files", "lines", "skipped")}
     return json.dumps({**totals, "grade": report.grade[0], "seconds": round(report.seconds, 3), "checks": checks, "findings": findings}, indent=2)
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(prog="repo-xray", description="X-ray any local repo: one command, one health score.")
-    parser.add_argument("path", nargs="?", default=".", type=Path, help="folder to scan (default: current)")
-    parser.add_argument("--max-lines", type=int, default=400, metavar="N", help="giant file threshold (default: 400)")
-    parser.add_argument("--markdown", "--report", action="store_true", help=f"also write {REPORT_NAME} to the current folder")
-    parser.add_argument("--json", action="store_true", help="print the full report as JSON instead of the visual one")
-    parser.add_argument("--demo", action="store_true", help="show a sample report with invented data")
-    args = parser.parse_args()
-    if not args.demo and not args.path.is_dir():
-        parser.error(f"not a folder: {args.path}")
-
-    sys.stdout.reconfigure(encoding="utf-8")
-    console = Console(stderr=args.json)
-
-    def progress(items):
-        return track(items, description="Scanning", console=console, transient=True)
-
-    if args.demo:
-        for _ in progress(range(100)):
-            time.sleep(0.015)
-        report = demo_report()
-    else:
-        report = scan(args.path, args.max_lines, progress)
-
-    if args.json:
-        sys.stdout.write(to_json(report) + "\n")
-    else:
-        render(report, console)
-    if args.markdown:
-        try:
-            Path(REPORT_NAME).write_text(markdown(report), encoding="utf-8")
-        except OSError as error:
-            sys.exit(f"Could not write {REPORT_NAME}: {error}")
-        console.print(f"Report written to [bold]{REPORT_NAME}[/bold]")
-
-
-if __name__ == "__main__":
-    main()

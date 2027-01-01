@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "repo-xray"
-version = "0.2.0"
+version = "0.3.0"
 description = "X-ray any local repo: one command, one health score."
 readme = "README.md"
 license = "MIT"
@@ -15,7 +15,7 @@ dependencies = ["rich>=13", "pathspec>=0.12"]
 Repository = "https://github.com/misaglight04-ux/repo-xray"
 
 [project.scripts]
-repo-xray = "repo_xray:main"
+repo-xray = "repo_xray_cli:main"
 
 [tool.setuptools]
-py-modules = ["repo_xray"]
+py-modules = ["repo_xray", "repo_xray_cli", "repo_xray_history", "repo_xray_roast"]

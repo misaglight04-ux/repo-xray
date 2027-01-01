@@ -8,7 +8,9 @@ from pathlib import Path
 
 from rich.console import Console
 
-from repo_xray import demo_report, markdown, render, scan, to_json
+from repo_xray import CHECKS, demo_report, markdown, render, scan, to_json
+from repo_xray_history import HistoryError, history, render_history
+from repo_xray_roast import ROASTS, roast
 
 FAKE_TOKEN = "ghp_" + "a1B2" * 9
 FAKE_PASSWORD = "hunter2" + "hunter2"
@@ -28,6 +30,18 @@ class ScanTest(unittest.TestCase):
 
     def found(self, check, **options):
         return [f.where for f in scan(self.root, **options).of(check)]
+
+    def cli(self, *args):
+        script = Path(__file__).with_name("repo_xray_cli.py")
+        return subprocess.run([sys.executable, str(script), str(self.root), *args], capture_output=True)
+
+    def git(self, *args):
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", "-C", str(self.root), *identity, *args], capture_output=True, check=True)
+
+    def commit(self, subject):
+        self.git("add", "-A")
+        self.git("commit", "-m", subject)
 
     def test_clean_repo_scores_100(self):
         self.write("README.md", "# Hi\n")
@@ -111,8 +125,7 @@ class ScanTest(unittest.TestCase):
         self.assertNotIn(FAKE_PASSWORD[:4], to_json(scan(self.root)))
 
     def test_json_flag_prints_only_json(self):
-        script = Path(__file__).with_name("repo_xray.py")
-        result = subprocess.run([sys.executable, str(script), str(self.root), "--json"], capture_output=True, check=True)
+        result = self.cli("--json")
         self.assertEqual(json.loads(result.stdout)["score"], 90)
 
     def test_secrets_are_found_and_never_printed(self):
@@ -140,6 +153,51 @@ class ScanTest(unittest.TestCase):
         screen = io.StringIO()
         render(scan(self.root), Console(file=screen, width=120))
         self.assertIn("[id].py:1", screen.getvalue())
+
+    def test_history_names_the_commit_between_samples(self):
+        self.git("init")
+        self.write("README.md", "# Hi\n")
+        self.write(".gitignore", "*.log\n")
+        for number in range(50):
+            self.write("notes/ñ.txt", f"note {number}\n")
+            if number == 31:
+                self.write("a.js", f'const t = "{FAKE_TOKEN}"\n')
+            self.commit(f"commit {number}")
+        self.write("notes/ñ.txt", "uncommitted\n")
+        points, total = history(self.root)
+        self.assertEqual((total, points[0].report.score, points[-1].report.score), (50, 100, 75))
+        self.assertEqual([(p.subject, p.drop) for p in points if p.drop], [("commit 31", 25)])
+        self.assertEqual((self.root / "notes/ñ.txt").read_text("utf-8"), "uncommitted\n")
+        screen = io.StringIO()
+        render_history("x", points, total, Console(file=screen, width=120))
+        self.assertIn("Biggest drop found", screen.getvalue())
+        self.assertEqual(history(self.root / "notes")[1], 50)
+
+    def test_history_single_commit_and_no_commits(self):
+        self.git("init")
+        with self.assertRaises(HistoryError):
+            history(self.root)
+        self.write("a.txt", "x\n")
+        self.commit("only")
+        points, total = history(self.root)
+        self.assertEqual((len(points), total, points[0].drop), (1, 1, 0))
+
+    def test_roast_covers_every_check_in_both_languages(self):
+        for language, lines in ROASTS.items():
+            self.assertLessEqual(CHECKS.keys(), lines.keys())
+            self.assertEqual(len(roast(demo_report(), language, limit=99)), 7)
+            self.assertEqual(len(roast(demo_report(), language)), 3)
+        self.write("README.md", "# Hi\n")
+        self.write(".gitignore", "*.log\n")
+        self.assertEqual(roast(scan(self.root)), [ROASTS["en"]["clean"]])
+
+    def test_roast_keeps_json_clean(self):
+        self.assertEqual(json.loads(self.cli("--json", "--roast").stdout)["score"], 90)
+
+    def test_fail_under(self):
+        self.assertEqual(self.cli("--fail-under", "90").returncode, 0)
+        self.assertEqual(self.cli("--fail-under", "91").returncode, 1)
+        self.assertEqual(self.cli("--fail-under", "101").returncode, 2)
 
     def test_demo(self):
         self.assertEqual(demo_report().grade[0], "Needs some love")
