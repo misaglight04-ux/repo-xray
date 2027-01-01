@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -8,7 +9,7 @@ from pathlib import Path
 
 from rich.console import Console
 
-from repo_xray import CHECKS, demo_report, markdown, render, scan, to_json
+from repo_xray import CHECKS, FIXES, demo_report, markdown, render, scan, to_json
 from repo_xray_history import HistoryError, history, render_history
 from repo_xray_roast import ROASTS, roast
 
@@ -193,6 +194,29 @@ class ScanTest(unittest.TestCase):
 
     def test_roast_keeps_json_clean(self):
         self.assertEqual(json.loads(self.cli("--json", "--roast").stdout)["score"], 90)
+
+    def test_every_finding_says_how_to_fix_it(self):
+        self.assertEqual(FIXES.keys(), CHECKS.keys())
+        screen = io.StringIO()
+        render(demo_report(), Console(file=screen, width=300))
+        for output in (screen.getvalue(), markdown(demo_report())):
+            self.assertIn(FIXES["secret"], output)
+            self.assertNotIn(FIXES["missing"], output)
+
+    def test_home_folder_asks_for_a_project(self):
+        script = Path(__file__).with_name("repo_xray_cli.py").resolve()
+        home = str(self.root)
+        env = {**os.environ, "HOME": home, "USERPROFILE": home}
+
+        def run(*args, cwd=home):
+            return subprocess.run([sys.executable, str(script), *args], cwd=cwd, env=env, capture_output=True)
+
+        result = run()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(b"drag your project folder", result.stderr)
+        self.write("project/a.py", "x = 1\n")
+        self.assertEqual(run(cwd=str(self.root / "project")).returncode, 0)
+        self.assertEqual(run(".").returncode, 0)
 
     def test_fail_under(self):
         self.assertEqual(self.cli("--fail-under", "90").returncode, 0)

@@ -28,6 +28,17 @@ CHECKS = {
     "empty": ("Empty files", 1, 5),
 }
 
+FIXES = {
+    "secret": "Replace that password or key with a new one where you created it. Keep the new one in a .env file listed in .gitignore.",
+    "giant": "Split the file into smaller ones, each with a single job.",
+    "missing": "Create the file. README.md explains your project; .gitignore lists what Git must not upload.",
+    "todo": "Finish these pending notes, or delete the ones that no longer matter.",
+    "debug": "Delete the messages you only used for testing. Keep the ones your users need.",
+    "commented": "Delete code that is switched off. If you use Git, old versions stay in its history.",
+    "duplicate": "Keep one copy and use it everywhere.",
+    "empty": "Delete the file, or write what was meant to go in it.",
+}
+
 SKIP_DIRS = {
     ".git", ".hg", ".svn", "node_modules", "__pycache__", "venv", ".venv", "env",
     "dist", "build", ".next", ".nuxt", ".tox", ".mypy_cache", ".pytest_cache",
@@ -313,6 +324,11 @@ def render(report: Report, console: Console) -> None:
         for finding in highlights(report):
             top.add_row(Text(finding.where), Text(finding.detail))
         console.print(top)
+        console.print()
+        console.print(Text("How to fix it", "bold"))
+        for check, (title, _, _) in CHECKS.items():
+            if report.of(check):
+                console.print(Text.assemble("  ", (title, "cyan"), f": {FIXES[check]}"))
     console.print()
 
 
@@ -337,7 +353,7 @@ def markdown(report: Report, limit: int = 25) -> str:
         found = report.of(check)
         if not found:
             continue
-        out += ["", f"<details><summary>{title} ({len(found)})</summary>", ""]
+        out += ["", f"<details><summary>{title} ({len(found)})</summary>", "", f"**How to fix it:** {FIXES[check]}", ""]
         out += [f"- {code(f.where)}: {code(f.detail)}" for f in found[:limit]]
         if len(found) > limit:
             out.append(f"- ...and {len(found) - limit} more")

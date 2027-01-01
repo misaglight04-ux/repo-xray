@@ -2,68 +2,145 @@
 
 ![health](https://img.shields.io/badge/repo--xray-100%2F100-brightgreen) ![python](https://img.shields.io/badge/python-3.9%2B-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
-**X-ray any local repo: one command, one health score.**
+**Check the health of any code project with one command.** You get a score from 0 to 100, a list of problems and how to fix each one.
 
-Read-only, offline, no API keys.
+It runs on your computer, never changes your code and uploads nothing. No account needed.
 
-## Quick Install (1 command)
+**[Guía en español](README.es.md)**
 
-With [pipx](https://pipx.pypa.io) (recommended, keeps your global Python clean):
+## Install
+
+You only do this once.
+
+**1. Install Python** (3.9 or newer) from [python.org/downloads](https://www.python.org/downloads/). On Windows, if the installer shows **Add python.exe to PATH**, tick it.
+
+**2. Open a terminal.** It is the window where you type commands.
+
+- **Windows:** press the Windows key, type `powershell` and press Enter.
+- **Mac:** press Cmd + Space, type `terminal` and press Enter.
+
+**3. Copy this line, paste it into the terminal and press Enter.**
+
+Windows:
 
 ```bash
-pipx install git+https://github.com/misaglight04-ux/repo-xray.git
+python -m pip install --upgrade https://github.com/misaglight04-ux/repo-xray/archive/refs/heads/main.zip
 ```
 
-Or with pip:
+Mac or Linux:
+
+```bash
+python3 -m pip install --upgrade https://github.com/misaglight04-ux/repo-xray/archive/refs/heads/main.zip
+```
+
+Run the same line again whenever you want to update.
+
+If you already have [Git](https://git-scm.com/downloads), this shorter command works too:
 
 ```bash
 python -m pip install git+https://github.com/misaglight04-ux/repo-xray.git
 ```
 
-**Requirements:** Python 3.9+ and Git. All dependencies are installed for you.
+## Use it
 
-Then, from any folder:
+**See a sample first.** This uses invented data:
 
 ```bash
-repo-xray .
-repo-xray . --history
-repo-xray . --roast
 repo-xray --demo
 ```
 
-## New in v3 (0.3.0)
+**Check your own project.** Type `repo-xray` and a space, drag your project folder into the terminal window and press Enter. It will look like this:
 
-- **`--history`**: charts your score across git history and names the commit that hurt it most.
-- **`--roast`**: your repo insults you, based on what it found. `--roast-es` does it in Spanish.
-- **`--fail-under 80`**: fails your CI build when the score is too low.
-
-## Example output
-
-```text
-╭───────────────────── repo-xray · acme-shop (demo data) ─────────────────────╮
-│                                                                             │
-│   55/100  Needs some love                                                   │
-│   ██████████████████████░░░░░░░░░░░░░░░░░░                                  │
-│   214 files · 31,482 lines · 0.61s                                          │
-│                                                                             │
-╰─────────────────────────────────────────────────────────────────────────────╯
-  Check                       Found     Score impact
-  Possible secrets                1              -25
-  Giant files                     2               -8
-  Missing project files           0               ok
-  TODO / FIXME                    8               -4
-  Debug prints                    6               -3
-  Commented-out code              2               -2
-  Duplicate files                 1               -1
-  Empty files                     2               -2
-
-Look here first
-  src/config/payments.js:12     Stripe live key: sk********
-  src/pages/Checkout.jsx        1,284 lines
-  src/utils/format copy.js      same content as src/utils/format.js
+```bash
+repo-xray "C:\Users\you\Desktop\my-project"
 ```
 
-## Usage
+**Get insulted by your own code.** Add `--roast` at the end:
+
+```bash
+repo-xray "C:\Users\you\Desktop\my-project" --roast
+```
+
+## Understand the result
+
+```text
+╭──────────────────── repo-xray · acme-shop (demo data) ─────────────────────╮
+│                                                                            │
+│   55/100  Needs some love                                                  │
+│   ██████████████████████░░░░░░░░░░░░░░░░░░                                 │
+│   214 files · 31,482 lines · 0.61s                                         │
+│                                                                            │
+╰────────────────────────────────────────────────────────────────────────────╯
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Check                                 ┃      Found ┃          Score impact ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Possible secrets                      │          1 │                   -25 │
+│ Giant files                           │          2 │                    -8 │
+│ Missing project files                 │          0 │                    ok │
+│ TODO / FIXME                          │          8 │                    -4 │
+│ Debug prints                          │          6 │                    -3 │
+│ Commented-out code                    │          2 │                    -2 │
+│ Duplicate files                       │          1 │                    -1 │
+│ Empty files                           │          2 │                    -2 │
+└───────────────────────────────────────┴────────────┴───────────────────────┘
+Look here first
+ Where                                  What
+ src/config/payments.js:12              Stripe live key: sk********
+ src/pages/Checkout.jsx                 1,284 lines
+ api/orders/service.py                  873 lines
+ src/cart/discounts.js:18               TODO
+ src/cart/discounts.js:44               TODO
+ src/pages/Checkout.jsx:61              console.log(...)
+ src/pages/Checkout.jsx:240             console.log(...)
+ src/cart/taxes.js:25                   14 lines of commented-out code
+ api/users/login.py:71                  6 lines of commented-out code
+ src/utils/format copy.js               same content as src/utils/format.js
+ src/hooks/useCoupon.js                 empty file
+ api/orders/helpers.py                  empty file
+
+How to fix it
+  Possible secrets: Replace that password or key with a new one where you
+created it. Keep the new one in a .env file listed in .gitignore.
+  Giant files: Split the file into smaller ones, each with a single job.
+  TODO / FIXME: Finish these pending notes, or delete the ones that no longer
+matter.
+  Debug prints: Delete the messages you only used for testing. Keep the ones
+your users need.
+  Commented-out code: Delete code that is switched off. If you use Git, old
+versions stay in its history.
+  Duplicate files: Keep one copy and use it everywhere.
+  Empty files: Delete the file, or write what was meant to go in it.
+```
+
+| Score | Meaning |
+| --- | --- |
+| 80 to 100 | **Healthy** |
+| 50 to 79 | **Needs some love** |
+| 0 to 49 | **Urgent** |
+
+Start with **Possible secrets**, if there are any. They are passwords or keys written in your code, and anyone who sees the code can use them. **How to fix it** tells you what to do about each problem.
+
+`payments.js:12` means line 12 of the file `payments.js`.
+
+## Something went wrong?
+
+| What you see | What to do |
+| --- | --- |
+| `python` is not recognized, or the Microsoft Store opens | Install Python again (step 1), then close the terminal and open a new one. |
+| `repo-xray` is not recognized, or command not found | Use `python -m repo_xray_cli` instead of `repo-xray`. On Mac or Linux, `python3 -m repo_xray_cli`. |
+| `externally-managed-environment` | Install [pipx](https://pipx.pypa.io), then run `pipx install https://github.com/misaglight04-ux/repo-xray/archive/refs/heads/main.zip` |
+| this is not a project folder | Type `repo-xray` and a space, drag your project folder into the window and press Enter. |
+| Could not read the git history | `--history` needs [Git](https://git-scm.com/downloads) installed and a project with commits. Everything else works without Git. |
+
+Still stuck? [Open an issue](https://github.com/misaglight04-ux/repo-xray/issues) and paste the message you see.
+
+To uninstall: `python -m pip uninstall repo-xray`
+
+---
+
+The rest of this page is reference for people who want more detail.
+
+## All the commands
 
 | Command | What it does |
 | --- | --- |
