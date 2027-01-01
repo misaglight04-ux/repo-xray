@@ -1,14 +1,35 @@
 # repo-xray
 
+## Your code has something to say about you. It's not nice. 🔥
+
+One command gives your project a score from 0 to 100, roasts you for what it finds and tells you how to fix it.
+
 ![health](https://img.shields.io/badge/repo--xray-100%2F100-brightgreen) ![python](https://img.shields.io/badge/python-3.9%2B-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
-**Check the health of any code project with one command.** You get a score from 0 to 100, a list of problems and how to fix each one.
+![repo-xray roasting a sample project](docs/roast.png)
 
-It runs on your computer, never changes your code and uploads nothing. No account needed.
+**Try it without installing** (needs [uv](https://docs.astral.sh/uv/)). This sample uses invented data:
+
+```bash
+uvx --from https://github.com/misaglight04-ux/repo-xray/archive/refs/heads/main.zip repo-xray --demo --roast
+```
+
+**Now roast your own project.** Go into its folder and run:
+
+```bash
+uvx --from https://github.com/misaglight04-ux/repo-xray/archive/refs/heads/main.zip repo-xray . --roast
+```
+
+- 🔑 Finds passwords and keys written in your code (shown masked)
+- 🐘 Giant, duplicate and empty files
+- 🧟 Forgotten TODOs, debug prints and commented-out code
+- 🔒 Runs on your computer: never changes your code or uploads it
+
+Did it hurt? Leave a ⭐ and post your score in an [issue](https://github.com/misaglight04-ux/repo-xray/issues).
 
 **[Guía en español](README.es.md)**
 
-## Install
+## Step-by-step install (without uv)
 
 You only do this once.
 

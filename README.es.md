@@ -1,12 +1,33 @@
 # repo-xray en español
 
-**Revisa la salud de cualquier proyecto de código con un solo comando.** Te da una calificación de 0 a 100, una lista de problemas y cómo arreglar cada uno.
+## Tu código tiene algo que decirte. Y no es bonito. 🔥
 
-Funciona en tu computadora, nunca cambia tu código y no sube nada a internet. No necesitas cuenta. Los reportes salen en inglés; abajo tienes la traducción.
+Un comando le pone a tu proyecto una nota de 0 a 100, te insulta por lo que encuentra y te explica cómo arreglarlo.
+
+![repo-xray insultando un proyecto de ejemplo](docs/roast-es.png)
+
+**Pruébalo sin instalar nada** (necesitas [uv](https://docs.astral.sh/uv/)). Este ejemplo usa datos inventados:
+
+```bash
+uvx --from https://github.com/misaglight04-ux/repo-xray/archive/refs/heads/main.zip repo-xray --demo --roast-es
+```
+
+**Ahora con tu proyecto.** Entra a su carpeta y ejecuta:
+
+```bash
+uvx --from https://github.com/misaglight04-ux/repo-xray/archive/refs/heads/main.zip repo-xray . --roast-es
+```
+
+- 🔑 Busca contraseñas y claves escritas en el código (las muestra tapadas)
+- 🐘 Archivos gigantes, duplicados y vacíos
+- 🧟 TODOs olvidados, prints de debug y código comentado
+- 🔒 Corre en tu computadora: no cambia tu código ni lo sube a internet
+
+¿Te dolió? Deja una ⭐ y publica tu nota en un [issue](https://github.com/misaglight04-ux/repo-xray/issues).
 
 **[English guide](README.md)**
 
-## Instalar
+## Instalar paso a paso (sin uv)
 
 Solo se hace una vez.
 
